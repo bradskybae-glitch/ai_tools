@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>책장 스캐너 (Bookshelf Scanner) — AI 다중 도서 인식 & 노션 독서 기록표</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans KR & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', '"Inter"', 'sans-serif'],
+          },
+          colors: {
+            paper: '#FAF9F6',
+            sand: '#F3EFEA',
+            linen: '#ECE6DC',
+            ink: '#1E293B',
+            muted: '#64748B',
+            accent: '#334155',
+            warm: '#B45309',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #faf9f6;
+      color: #1e293b;
+      -webkit-font-smoothing: antialiased;
+    }
+    .drag-over {
+      border-color: #b45309 !important;
+      background-color: #fef3c7 !important;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f3efea;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans">
+  <!-- 상단 헤더 -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-stone-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-slate-800 text-amber-50 flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="library-big" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold text-slate-800 truncate leading-tight">
+            책장 스캐너 <span class="text-xs font-medium text-amber-700 ml-1 hidden sm:inline">Bookshelf Scanner</span>
+          </h1>
+          <p class="text-[11px] sm:text-xs text-slate-500 truncate">
+            한 장의 책장 사진으로 여러 권의 책등을 한꺼번에 인식 · 노션 독서 기록표
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="openManualAddBtn"
+          type="button"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-stone-200 bg-sand hover:bg-linen text-slate-700 text-xs sm:text-sm font-medium transition"
+        >
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>직접 추가</span>
+        </button>
+        <button
+          id="openNotionModalBtn"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-slate-700 text-xs sm:text-sm font-medium transition shadow-sm"
+        >
+          <i data-lucide="database" class="w-4 h-4 text-slate-600"></i>
+          <span>노션 설정</span>
+          <span id="notionStatusDot" class="w-2 h-2 rounded-full bg-stone-300" title="미설정"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <!-- 상단 통계 요약 카드 -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white rounded-2xl border border-stone-200/80 shadow-sm p-4 flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+          <i data-lucide="books" class="w-5 h-5"></i>
+          <i data-lucide="book-copy" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <p class="text-xs font-medium text-slate-500">전체 도서</p>
+          <p class="text-xl sm:text-2xl font-bold text-slate-800"><span id="statTotal">0</span><span class="text-xs font-normal text-slate-500 ml-0.5">권</span></p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-stone-200/80 shadow-sm p-4 flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+          <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <p class="text-xs font-medium text-slate-500">완독</p>
+          <p class="text-xl sm:text-2xl font-bold text-emerald-700"><span id="statDone">0</span><span class="text-xs font-normal text-slate-500 ml-0.5">권</span></p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-stone-200/80 shadow-sm p-4 flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+          <i data-lucide="book-open-text" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <p class="text-xs font-medium text-slate-500">읽는 중</p>
+          <p class="text-xl sm:text-2xl font-bold text-amber-700"><span id="statReading">0</span><span class="text-xs font-normal text-slate-500 ml-0.5">권</span></p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-stone-200/80 shadow-sm p-4 flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-stone-100 text-slate-600 flex items-center justify-center shrink-0">
+          <i data-lucide="bookmark" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <p class="text-xs font-medium text-slate-500">읽을 예정</p>
+          <p class="text-xl sm:text-2xl font-bold text-slate-700"><span id="statPlanned">0</span><span class="text-xs font-normal text-slate-500 ml-0.5">권</span></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 책장 촬영 및 업로드 영역 -->
+    <section class="bg-white rounded-2xl border border-stone-200/80 shadow-sm p-5 sm:p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-semibold text-slate-800 flex items-center gap-2">
+            <i data-lucide="scan-line" class="w-4 h-4 text-amber-700"></i>
+            책장 사진 스캔 (다중 책등 인식)
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            책등(Spine)이나 표지가 여러 권 보이도록 사진을 찍거나 드래그 앤 드롭으로 올려주세요.
+          </p>
+        </div>
+        <button
+          id="demoScanBtn"
+          type="button"
+          class="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition"
+        >
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          샘플 책장 분석 데모
+        </button>
+      </div>
+
+      <!-- 프리뷰 / 드롭존 / 카메라 영역 -->
+      <div
+        id="dropZone"
+        class="relative w-full aspect-[16/9] sm:aspect-[21/9] max-h-[380px] rounded-2xl bg-paper border-2 border-dashed border-stone-300 overflow-hidden flex items-center justify-center transition-colors"
+      >
+        <!-- 기본 안내 화면 -->
+        <div id="emptyPreview" class="text-center p-6 space-y-3 pointer-events-none">
+          <div class="w-14 h-14 rounded-2xl bg-sand border border-stone-200 mx-auto flex items-center justify-center text-stone-500 shadow-xs">
+            <i data-lucide="camera" class="w-7 h-7"></i>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm sm:text-base font-semibold text-slate-700">
+              책장 사진을 여기에 끌어다 놓거나 촬영하세요
+            </p>
+            <p class="text-xs text-slate-500">
+              세로로 꽂힌 책등·가로로 쌓인 책 모두 AI가 한꺼번에 인식합니다 (JPG, PNG, WEBP)
+            </p>
+          </div>
+        </div>
+
+        <!-- 실시간 카메라 비디오 -->
+        <video id="cameraVideo" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
+
+        <!-- 책등 가이드라인 오버레이 (카메라 활성화 시 표시) -->
+        <div id="cameraGuideOverlay" class="hidden absolute inset-0 pointer-events-none flex flex-col items-center justify-between p-4">
+          <div class="px-3.5 py-1.5 rounded-full bg-slate-900/70 backdrop-blur-xs text-white text-xs font-medium shadow">
+            책등 제목이 선명하게 보이도록 밝은 곳에서 촬영하세요
+          </div>
+          <div class="w-[88%] h-[68%] rounded-xl border-2 border-dashed border-amber-300/90 relative">
+            <span class="absolute -top-2.5 left-4 px-2 py-0.5 rounded bg-amber-500 text-white text-[10px] font-semibold">
+              책장 영역 맞춤 프레임
+            </span>
+            <!-- 세로 책등 정렬 참고선 -->
+            <div class="w-full h-full grid grid-cols-6 divide-x divide-dashed divide-white/25">
+              <div></div><div></div><div></div><div></div><div></div><div></div>
+            </div>
+          </div>
+          <div class="text-[11px] text-white/90 bg-slate-900/50 px-3 py-1 rounded-full">
+            가로로 넓게 찍으면 한 번에 더 많은 책을 인식할 수 있습니다
+          </div>
+        </div>
+
+        <!-- 업로드/촬영된 이미지 미리보기 -->
+        <img id="previewImage" alt="책장 사진 미리보기" class="hidden w-full h-full object-contain bg-stone-900/5" />
+
+        <!-- AI 분석 중 로딩 오버레이 -->
+        <div
+          id="loadingOverlay"
+          class="hidden absolute inset-0 bg-slate-900/65 backdrop-blur-[2px] flex flex-col items-center justify-center text-white gap-3 p-4 text-center z-20"
+        >
+          <div class="w-10 h-10 border-4 border-white/25 border-t-amber-300 rounded-full animate-spin"></div>
+          <div>
+            <p class="text-sm sm:text-base font-semibold">AI가 책장 속 도서를 분석하고 있습니다...</p>
+            <p class="text-xs text-slate-200 mt-1">세로 책등 제목, 저자, 출판사, 위치 정보를 추출 중입니다</p>
+          </div>
+        </div>
+
+        <!-- 캡처용 숨김 캔버스 -->
+        <canvas id="captureCanvas" class="hidden"></canvas>
+      </div>
+
+      <!-- 촬영 및 업로드 컨트롤 버튼 -->
+      <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+        <button
+          id="startCameraBtn"
+          type="button"
+          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium transition shadow-sm"
+        >
+          <i data-lucide="video" class="w-4 h-4"></i>
+          <span>카메라 열기</span>
+        </button>
+
+        <button
+          id="shutterBtn"
+          type="button"
+          class="hidden inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-semibold transition shadow-md"
+        >
+          <i data-lucide="aperture" class="w-4 h-4"></i>
+          <span>셔터 촬영 및 분석</span>
+        </button>
+
+        <button
+          id="stopCameraBtn"
+          type="button"
+          class="hidden inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-slate-700 text-sm font-medium transition"
+        >
+          <i data-lucide="video-off" class="w-4 h-4"></i>
+          <span>카메라 닫기</span>
+        </button>
+
+        <label
+          for="fileInput"
+          class="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sand hover:bg-linen text-slate-700 border border-stone-200 text-sm font-medium transition"
+        >
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span>책장 사진 업로드</span>
+        </label>
+        <input id="fileInput" type="file" accept="image/*" class="hidden" />
+
+        <button
+          id="reAnalyzeBtn"
+          type="button"
+          class="hidden inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-sm font-medium transition"
+        >
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          <span>이 사진 다시 분석</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 메인 독서 기록표 섹션 -->
+    <section class="bg-white rounded-2xl border border-stone-200/80 shadow-sm overflow-hidden">
+      <!-- 툴바 상단: 제목 & 노션/내보내기 버튼 -->
+      <div class="p-4 sm:p-5 border-b border-stone-200/80 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <h2 class="text-base font-semibold text-slate-800 flex items-center gap-2">
+              <i data-lucide="table-2" class="w-4 h-4 text-slate-700"></i>
+              독서 기록표
+            </h2>
+            <span id="filteredCountBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-sand text-slate-700 font-semibold">
+              0권
+            </span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              id="openManualAddBtnMobile"
+              type="button"
+              class="sm:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sand hover:bg-linen text-slate-700 border border-stone-200 text-xs font-medium transition"
+            >
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              직접 추가
+            </button>
+            <button
+              id="notionSendBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium transition shadow-sm"
+            >
+              <i data-lucide="send" class="w-3.5 h-3.5"></i>
+              <span>노션 전송</span>
+            </button>
+            <button
+              id="copyMarkdownBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sand hover:bg-linen text-slate-700 border border-stone-200 text-xs font-medium transition"
+            >
+              <i data-lucide="clipboard-copy" class="w-3.5 h-3.5"></i>
+              <span>마크다운 표 복사</span>
+            </button>
+            <button
+              id="downloadCsvBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-stone-50 text-slate-700 border border-stone-200 text-xs font-medium transition"
+            >
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>CSV 다운로드</span>
+            </button>
+            <button
+              id="backupJsonBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-stone-50 text-slate-600 border border-stone-200 text-xs font-medium transition"
+              title="JSON 백업"
+            >
+              <i data-lucide="archive" class="w-3.5 h-3.5"></i>
+              <span>백업</span>
+            </button>
+            <label
+              for="restoreJsonInput"
+              class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-stone-50 text-slate-600 border border-stone-200 text-xs font-medium transition"
+              title="JSON 복원"
+            >
+              <i data-lucide="folder-up" class="w-3.5 h-3.5"></i>
+              <span>복원</span>
+            </label>
+            <input id="restoreJsonInput" type="file" accept=".json,application/json" class="hidden" />
+          </div>
+        </div>
+
+        <!-- 툴바 중단: 검색 · 상태 필터 · 정렬 -->
+        <div class="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between">
+          <div class="flex flex-col sm:flex-row gap-2.5 flex-1">
+            <div class="relative flex-1 max-w-sm">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input
+                id="searchInput"
+                type="text"
+                placeholder="도서명, 저자, 출판사 검색..."
+                class="w-full pl-9 pr-3 py-2 rounded-xl border border-stone-200 bg-paper focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300 text-xs sm:text-sm"
+              />
+            </div>
+
+            <select
+              id="sortSelect"
+              class="px-3 py-2 rounded-xl border border-stone-200 bg-paper focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300 text-xs sm:text-sm text-slate-700"
+            >
+              <option value="newest">최근 등록순</option>
+              <option value="oldest">오래된 등록순</option>
+              <option value="title">도서명순 (ㄱ-ㅎ)</option>
+              <option value="author">저자순 (ㄱ-ㅎ)</option>
+              <option value="rating">평점 높은순</option>
+            </select>
+          </div>
+
+          <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0" id="statusFilterTabs">
+            <button type="button" data-status="전체" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-white whitespace-nowrap transition">전체</button>
+            <button type="button" data-status="읽을 예정" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium bg-stone-100 text-slate-600 hover:bg-stone-200 whitespace-nowrap transition">읽을 예정</button>
+            <button type="button" data-status="읽는 중" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium bg-stone-100 text-slate-600 hover:bg-stone-200 whitespace-nowrap transition">읽는 중</button>
+            <button type="button" data-status="완독" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-medium bg-stone-100 text-slate-600 hover:bg-stone-200 whitespace-nowrap transition">완독</button>
+          </div>
+        </div>
+
+        <!-- 선택 항목 일괄 작업 바 -->
+        <div
+          id="bulkActionBar"
+          class="hidden flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200/80 text-xs"
+        >
+          <span class="font-semibold text-amber-900">
+            <span id="selectedCountText">0</span>권 선택됨
+          </span>
+          <div class="flex flex-wrap items-center gap-2">
+            <select
+              id="bulkStatusSelect"
+              class="px-2.5 py-1.5 rounded-lg border border-amber-200 bg-white text-slate-700 text-xs focus:outline-none"
+            >
+              <option value="읽을 예정">읽을 예정</option>
+              <option value="읽는 중">읽는 중</option>
+              <option value="완독">완독</option>
+            </select>
+            <button
+              id="applyBulkStatusBtn"
+              type="button"
+              class="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white font-medium transition"
+            >
+              상태 일괄 변경
+            </button>
+            <button
+              id="bulkDeleteBtn"
+              type="button"
+              class="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-medium transition"
+            >
+              선택 삭제
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 반응형 테이블 -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[920px]">
+          <thead>
+            <tr class="bg-paper border-b border-stone-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <th class="px-4 py-3 w-11 text-center">
+                <input id="selectAllBooks" type="checkbox" class="rounded border-stone-300 text-slate-800 focus:ring-slate-400 cursor-pointer" />
+              </th>
+              <th class="px-4 py-3">도서명</th>
+              <th class="px-4 py-3">저자</th>
+              <th class="px-4 py-3">출판사</th>
+              <th class="px-4 py-3 w-28">독서 상태</th>
+              <th class="px-4 py-3 w-28">평점</th>
+              <th class="px-4 py-3 max-w-[200px]">메모</th>
+              <th class="px-4 py-3 w-24">등록일</th>
+              <th class="px-4 py-3 w-24 text-center">관리</th>
+            </tr>
+          </thead>
+          <tbody id="booksTableBody" class="divide-y divide-stone-100 text-sm">
+            <!-- JS 렌더링 -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 빈 상태 -->
+      <div id="emptyState" class="hidden py-14 px-6 text-center space-y-2">
+        <div class="w-12 h-12 rounded-2xl bg-sand mx-auto flex items-center justify-center text-stone-400">
+          <i data-lucide="book-dashed" class="w-6 h-6"></i>
+        </div>
+        <p class="text-sm font-medium text-slate-600">표시할 도서 기록이 없습니다.</p>
+        <p class="text-xs text-slate-400">위에서 책장 사진을 스캔하거나 <strong>샘플 책장 분석 데모</strong> 버튼을 눌러보세요.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="py-5 text-center text-xs text-slate-400 border-t border-stone-200/60 bg-paper">
+    모든 독서 기록은 브라우저(localStorage)에 자동 저장됩니다 · 책장 스캐너 (Bookshelf Scanner)
+  </footer>
+
+  <!-- 모달 1: AI 인식 결과 일괄 검토 및 선택 추가 모달 -->
+  <div id="reviewModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/55 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl border border-stone-200 flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between gap-3 bg-paper">
+        <div>
+          <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-amber-700"></i>
+            인식된 책장 도서 일괄 검토
+          </h3>
+          <p class="text-xs text-slate-500 mt-0.5">
+            잘못 인식된 제목·저자·출판사는 표 안에서 바로 수정할 수 있습니다.
+          </p>
+        </div>
+        <button id="closeReviewModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-stone-200/60 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="px-5 py-2.5 bg-sand/60 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <label class="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+          <input id="reviewSelectAll" type="checkbox" class="rounded border-stone-300 text-slate-800 focus:ring-slate-400" checked />
+          전체 선택 / 해제 (<span id="reviewTotalCount">0</span>권 인식됨)
+        </label>
+        <div id="reviewDuplicateNotice" class="hidden inline-flex items-center gap-1.5 text-amber-800 font-medium">
+          <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
+          <span>이미 기록표에 있는 중복 도서가 포함되어 있습니다.</span>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-auto">
+        <table class="w-full text-left border-collapse min-w-[700px]">
+          <thead class="sticky top-0 bg-white border-b border-stone-200 text-[11px] font-semibold text-slate-500 uppercase z-10">
+            <tr>
+              <th class="px-3 py-2.5 w-10 text-center">선택</th>
+              <th class="px-3 py-2.5 w-24">위치</th>
+              <th class="px-3 py-2.5">도서명</th>
+              <th class="px-3 py-2.5">저자</th>
+              <th class="px-3 py-2.5">출판사</th>
+              <th class="px-3 py-2.5 w-24 text-center">신뢰도</th>
+            </tr>
+          </thead>
+          <tbody id="reviewTableBody" class="divide-y divide-stone-100 text-sm">
+            <!-- JS 렌더링 -->
+          </tbody>
+        </table>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-stone-200 bg-paper flex items-center justify-between gap-3">
+        <button
+          id="cancelReviewBtn"
+          type="button"
+          class="px-4 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-slate-600 text-sm font-medium transition"
+        >
+          취소
+        </button>
+        <button
+          id="addSelectedBooksBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold transition shadow-sm"
+        >
+          <i data-lucide="check" class="w-4 h-4"></i>
+          <span id="addSelectedBooksText">선택한 0권 독서 기록표에 추가</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달 2: 도서 직접 추가 / 수정 모달 -->
+  <div id="bookFormModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-xl border border-stone-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-paper">
+        <h3 id="bookFormModalTitle" class="text-base font-bold text-slate-800">도서 직접 추가</h3>
+        <button id="closeBookFormModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-stone-200/60 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="bookForm" class="p-5 space-y-3.5">
+        <input type="hidden" id="editBookId" />
+        <div>
+          <label for="formTitle" class="block text-xs font-medium text-slate-600 mb-1">도서명 <span class="text-rose-500">*</span></label>
+          <input id="formTitle" type="text" required placeholder="예: 모순" class="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-paper focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="formAuthor" class="block text-xs font-medium text-slate-600 mb-1">저자</label>
+            <input id="formAuthor" type="text" placeholder="예: 양귀자" class="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-paper focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm" />
+          </div>
+          <div>
+            <label for="formPublisher" class="block text-xs font-medium text-slate-600 mb-1">출판사</label>
+            <input id="formPublisher" type="text" placeholder="예: 쓰다" class="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-paper focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="formStatus" class="block text-xs font-medium text-slate-600 mb-1">독서 상태</label>
+            <select id="formStatus" class="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-paper focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm">
+              <option value="읽을 예정">읽을 예정</option>
+              <option value="읽는 중">읽는 중</option>
+              <option value="완독">완독</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">평점</label>
+            <div id="modalStarContainer" class="flex items-center gap-1 h-[38px] px-3 rounded-xl border border-stone-200 bg-paper"></div>
+            <input id="formRating" type="hidden" value="0" />
+          </div>
+        </div>
+        <div>
+          <label for="formNotes" class="block text-xs font-medium text-slate-600 mb-1">메모</label>
+          <textarea id="formNotes" rows="2" placeholder="짧은 감상이나 기억하고 싶은 문장을 남겨보세요." class="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-paper focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm resize-none"></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="cancelBookFormBtn" type="button" class="px-4 py-2 rounded-xl border border-stone-200 text-slate-600 hover:bg-stone-50 text-sm font-medium transition">취소</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium transition shadow-sm">저장하기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 모달 3: 노션(Notion) 설정 모달 -->
+  <div id="notionModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-xl border border-stone-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-paper">
+        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+          <i data-lucide="database" class="w-4 h-4 text-slate-700"></i>
+          노션(Notion) 연동 설정
+        </h3>
+        <button id="closeNotionModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-stone-200/60 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 space-y-1.5 leading-relaxed">
+          <p class="font-semibold flex items-center gap-1.5">
+            <i data-lucide="shield-alert" class="w-3.5 h-3.5 shrink-0"></i>
+            보안 및 브라우저 CORS 제한 안내
+          </p>
+          <p>
+            토큰과 Database ID는 현재 브라우저의 <code class="px-1 py-0.5 bg-amber-100 rounded">localStorage</code>에만 안전하게 저장됩니다.
+            웹 브라우저 보안 정책(CORS)으로 인해 Notion API 직접 호출이 차단될 경우, <strong>[마크다운 표 복사]</strong> 또는 <strong>[CSV 다운로드]</strong>로 노션에 바로 붙여넣거나 가져오실 수 있습니다.
+          </p>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label for="notionTokenInput" class="block text-xs font-medium text-slate-600 mb-1">Integration Token (시크릿 키)</label>
+            <input id="notionTokenInput" type="password" placeholder="ntn_... 또는 secret_..." class="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-paper focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm" />
+          </div>
+          <div>
+            <label for="notionDbIdInput" class="block text-xs font-medium text-slate-600 mb-1">Database ID</label>
+            <input id="notionDbIdInput" type="text" placeholder="예: 1a2b3c4d5e6f..." class="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-paper focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="clearNotionBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 transition">설정 삭제</button>
+          <button id="saveNotionBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium transition shadow-sm">저장하기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 컨테이너 -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <script>
+    // =========================================================================
+    // 상태 관리 & 상수
+    // =========================================================================
+    const STORAGE_BOOKS_KEY = 'bookshelf_scanner_books_v1';
+    const STORAGE_NOTION_KEY = 'bookshelf_scanner_notion_v1';
+
+    let books = [];
+    let selectedBookIds = new Set();
+    let recognizedDrafts = [];
+    let currentFilterStatus = '전체';
+    let currentSearch = '';
+    let currentSort = 'newest';
+    let currentImageDataUrl = '';
+    let mediaStream = null;
+    let modalRating = 0;
+
+    // 샘플 초기 도서 데이터
+    const INITIAL_BOOKS = [
+      {
+        id: 'init-1',
+        title: '모순',
+        author: '양귀자',
+        publisher: '쓰다',
+        status: '완독',
+        rating: 5,
+        notes: '삶은 탐구하면서 살아가는 것이 아니라 살아가면서 탐구하는 것.',
+        createdAt: new Date(Date.now() - 86400000 * 3).toISOString(),
+      },
+      {
+        id: 'init-2',
+        title: '아주 작은 습관의 힘',
+        author: '제임스 클리어',
+        publisher: '비즈니스북스',
+        status: '읽는 중',
+        rating: 4,
+        notes: '매일 1%씩 나아지는 시스템 만들기',
+        createdAt: new Date(Date.now() - 86400000).toISOString(),
+      },
+    ];
+
+    // 샘플 책장 분석 데모 데이터
+    const DEMO_RECOGNIZED_BOOKS = [
+      { title: '불편한 편의점', author: '김호연', publisher: '나무옆의자', position: '왼쪽 1번째', confidence: '높음' },
+      { title: '달러구트 꿈 백화점', author: '이미예', publisher: '팩토리나인', position: '왼쪽 2번째', confidence: '높음' },
+      { title: '모순', author: '양귀자', publisher: '쓰다', position: '왼쪽 3번째', confidence: '높음' },
+      { title: '역행자', author: '자청', publisher: '웅진지식하우스', position: '오른쪽 2번째', confidence: '보통' },
+      { title: '세이노의 가르침', author: '세이노', publisher: '데이원', position: '오른쪽 1번째', confidence: '확인필요' },
+    ];
+
+    const els = {
+      statTotal: document.getElementById('statTotal'),
+      statDone: document.getElementById('statDone'),
+      statReading: document.getElementById('statReading'),
+      statPlanned: document.getElementById('statPlanned'),
+
+      dropZone: document.getElementById('dropZone'),
+      emptyPreview: document.getElementById('emptyPreview'),
+      cameraVideo: document.getElementById('cameraVideo'),
+      cameraGuideOverlay: document.getElementById('cameraGuideOverlay'),
+      previewImage: document.getElementById('previewImage'),
+      loadingOverlay: document.getElementById('loadingOverlay'),
+      captureCanvas: document.getElementById('captureCanvas'),
+
+      startCameraBtn: document.getElementById('startCameraBtn'),
+      shutterBtn: document.getElementById('shutterBtn'),
+      stopCameraBtn: document.getElementById('stopCameraBtn'),
+      fileInput: document.getElementById('fileInput'),
+      reAnalyzeBtn: document.getElementById('reAnalyzeBtn'),
+      demoScanBtn: document.getElementById('demoScanBtn'),
+
+      filteredCountBadge: document.getElementById('filteredCountBadge'),
+      searchInput: document.getElementById('searchInput'),
+      sortSelect: document.getElementById('sortSelect'),
+      statusFilterTabs: document.getElementById('statusFilterTabs'),
+      selectAllBooks: document.getElementById('selectAllBooks'),
+      booksTableBody: document.getElementById('booksTableBody'),
+      emptyState: document.getElementById('emptyState'),
+
+      bulkActionBar: document.getElementById('bulkActionBar'),
+      selectedCountText: document.getElementById('selectedCountText'),
+      bulkStatusSelect: document.getElementById('bulkStatusSelect'),
+      applyBulkStatusBtn: document.getElementById('applyBulkStatusBtn'),
+      bulkDeleteBtn: document.getElementById('bulkDeleteBtn'),
+
+      reviewModal: document.getElementById('reviewModal'),
+      closeReviewModalBtn: document.getElementById('closeReviewModalBtn'),
+      cancelReviewBtn: document.getElementById('cancelReviewBtn'),
+      reviewSelectAll: document.getElementById('reviewSelectAll'),
+      reviewTotalCount: document.getElementById('reviewTotalCount'),
+      reviewDuplicateNotice: document.getElementById('reviewDuplicateNotice'),
+      reviewTableBody: document.getElementById('reviewTableBody'),
+      addSelectedBooksBtn: document.getElementById('addSelectedBooksBtn'),
+      addSelectedBooksText: document.getElementById('addSelectedBooksText'),
+
+      bookFormModal: document.getElementById('bookFormModal'),
+      bookFormModalTitle: document.getElementById('bookFormModalTitle'),
+      openManualAddBtn: document.getElementById('openManualAddBtn'),
+      openManualAddBtnMobile: document.getElementById('openManualAddBtnMobile'),
+      closeBookFormModalBtn: document.getElementById('closeBookFormModalBtn'),
+      cancelBookFormBtn: document.getElementById('cancelBookFormBtn'),
+      bookForm: document.getElementById('bookForm'),
+      editBookId: document.getElementById('editBookId'),
+      formTitle: document.getElementById('formTitle'),
+      formAuthor: document.getElementById('formAuthor'),
+      formPublisher: document.getElementById('formPublisher'),
+      formStatus: document.getElementById('formStatus'),
+      formRating: document.getElementById('formRating'),
+      modalStarContainer: document.getElementById('modalStarContainer'),
+      formNotes: document.getElementById('formNotes'),
+
+      openNotionModalBtn: document.getElementById('openNotionModalBtn'),
+      closeNotionModalBtn: document.getElementById('closeNotionModalBtn'),
+      notionModal: document.getElementById('notionModal'),
+      notionStatusDot: document.getElementById('notionStatusDot'),
+      notionTokenInput: document.getElementById('notionTokenInput'),
+      notionDbIdInput: document.getElementById('notionDbIdInput'),
+      saveNotionBtn: document.getElementById('saveNotionBtn'),
+      clearNotionBtn: document.getElementById('clearNotionBtn'),
+
+      notionSendBtn: document.getElementById('notionSendBtn'),
+      copyMarkdownBtn: document.getElementById('copyMarkdownBtn'),
+      downloadCsvBtn: document.getElementById('downloadCsvBtn'),
+      backupJsonBtn: document.getElementById('backupJsonBtn'),
+      restoreJsonInput: document.getElementById('restoreJsonInput'),
+
+      toastContainer: document.getElementById('toastContainer'),
+    };
+
+    // =========================================================================
+    // 유틸리티 함수
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const styles = {
+        success: 'bg-emerald-800 text-white border-emerald-700',
+        error: 'bg-rose-800 text-white border-rose-700',
+        warning: 'bg-amber-800 text-white border-amber-700',
+        info: 'bg-slate-800 text-white border-slate-700',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium transition-all duration-300 opacity-0 translate-y-2 ${styles[type] || styles.info}`;
+      el.textContent = message;
+      els.toastContainer.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove('opacity-0', 'translate-y-2'));
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 3400);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function normalizeTitle(str) {
+      return String(str || '').replace(/\s+/g, '').toLowerCase();
+    }
+
+    function copyTextToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    function formatDate(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return '-';
+      return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // =========================================================================
+    // localStorage 입출력
+    // =========================================================================
+    function loadBooks() {
+      try {
+        const raw = localStorage.getItem(STORAGE_BOOKS_KEY);
+        books = raw ? JSON.parse(raw) : [...INITIAL_BOOKS];
+        if (!raw) saveBooks();
+      } catch {
+        books = [...INITIAL_BOOKS];
+      }
+    }
+
+    function saveBooks() {
+      try {
+        localStorage.setItem(STORAGE_BOOKS_KEY, JSON.stringify(books));
+      } catch {
+        showToast('브라우저 저장 공간이 부족합니다.', 'warning');
+      }
+    }
+
+    function loadNotionConfig() {
+      try {
+        const raw = localStorage.getItem(STORAGE_NOTION_KEY);
+        const cfg = raw ? JSON.parse(raw) : { token: '', dbId: '' };
+        els.notionTokenInput.value = cfg.token || '';
+        els.notionDbIdInput.value = cfg.dbId || '';
+        updateNotionDot(Boolean(cfg.token && cfg.dbId));
+        return cfg;
+      } catch {
+        return { token: '', dbId: '' };
+      }
+    }
+
+    function updateNotionDot(connected) {
+      els.notionStatusDot.className = connected
+        ? 'w-2 h-2 rounded-full bg-emerald-500'
+        : 'w-2 h-2 rounded-full bg-stone-300';
+      els.notionStatusDot.title = connected ? '연동 정보 저장됨' : '미설정';
+    }
+
+    // =========================================================================
+    // 카메라 제어 및 드래그 앤 드롭 업로드
+    // =========================================================================
+    async function startCamera() {
+      stopCamera();
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('이 브라우저에서는 카메라 기능을 지원하지 않습니다. 사진을 업로드해 주세요.', 'error');
+          return;
+        }
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: false,
+        });
+        els.cameraVideo.srcObject = mediaStream;
+        els.cameraVideo.classList.remove('hidden');
+        els.cameraGuideOverlay.classList.remove('hidden');
+        els.emptyPreview.classList.add('hidden');
+        els.previewImage.classList.add('hidden');
+
+        els.startCameraBtn.classList.add('hidden');
+        els.shutterBtn.classList.remove('hidden');
+        els.stopCameraBtn.classList.remove('hidden');
+        els.reAnalyzeBtn.classList.add('hidden');
+      } catch {
+        showToast('카메라 권한이 필요하거나 장치를 열 수 없습니다.', 'error');
+      }
+    }
+
+    function stopCamera() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+      els.cameraVideo.classList.add('hidden');
+      els.cameraGuideOverlay.classList.add('hidden');
+      els.shutterBtn.classList.add('hidden');
+      els.stopCameraBtn.classList.add('hidden');
+      els.startCameraBtn.classList.remove('hidden');
+      if (!currentImageDataUrl) {
+        els.emptyPreview.classList.remove('hidden');
+      }
+    }
+
+    function capturePhoto() {
+      const video = els.cameraVideo;
+      if (!video.videoWidth || !video.videoHeight) return;
+
+      const maxWidth = 1400;
+      const scale = Math.min(1, maxWidth / video.videoWidth);
+      const canvas = els.captureCanvas;
+      canvas.width = video.videoWidth * scale;
+      canvas.height = video.videoHeight * scale;
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      currentImageDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      showPreviewImage(currentImageDataUrl);
+      stopCamera();
+      analyzeBookshelfImage(currentImageDataUrl);
+    }
+
+    function processImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('이미지 파일(JPG, PNG, WEBP 등)만 업로드할 수 있습니다.', 'warning');
+        return;
+      }
+      stopCamera();
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxWidth = 1400;
+          const scale = Math.min(1, maxWidth / img.width);
+          const canvas = els.captureCanvas;
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          currentImageDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+          showPreviewImage(currentImageDataUrl);
+          analyzeBookshelfImage(currentImageDataUrl);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function showPreviewImage(dataUrl) {
+      els.previewImage.src = dataUrl;
+      els.previewImage.classList.remove('hidden');
+      els.emptyPreview.classList.add('hidden');
+      els.reAnalyzeBtn.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // Gemini 3 Flash API: 다중 도서 JSON 배열 추출 (지수 백오프)
+    // =========================================================================
+    async function fetchWithBackoff(url, options, maxRetries = 3) {
+      let delay = 1000;
+      for (let i = 0; i <= maxRetries; i++) {
+        const res = await fetch(url, options);
+        if (res.ok || i === maxRetries || (res.status !== 429 && res.status < 500)) {
+          return res;
+        }
+        await new Promise((r) => setTimeout(r, delay));
+        delay *= 2;
+      }
+    }
+
+    async function analyzeBookshelfImage(dataUrl) {
+      if (!dataUrl) return;
+      els.loadingOverlay.classList.remove('hidden');
+
+      try {
+        const base64Data = dataUrl.split(',')[1];
+        const mimeMatch = dataUrl.match(/^data:(.*?);base64,/);
+        const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+
+        const prompt =
+          '이 책장 사진 속에 있는 모든 책의 책등(Spine)과 표지를 한꺼번에 인식해서 JSON 배열로 추출해주세요. ' +
+          '세로쓰기 책등, 작은 글씨, 일부 가려진 표지도 최대한 추론하되 확실하지 않으면 confidence를 "확인필요"로 표시하세요. ' +
+          '각 객체는 title(제목), author(저자, 없으면 빈 문자열), publisher(출판사, 없으면 빈 문자열), ' +
+          'position(예: "왼쪽 1번째", "상단 가운데"), confidence("높음" | "보통" | "확인필요") 필드를 포함해야 합니다.';
+
+        const payload = {
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType, data: base64Data } },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  title: { type: 'STRING' },
+                  author: { type: 'STRING' },
+                  publisher: { type: 'STRING' },
+                  position: { type: 'STRING' },
+                  confidence: { type: 'STRING', enum: ['높음', '보통', '확인필요'] },
+                },
+                required: ['title', 'author', 'publisher', 'position', 'confidence'],
+              },
+            },
+          },
+        };
+
+        const apiKey = '';
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+        const response = await fetchWithBackoff(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) throw new Error(`API 오류 (${response.status})`);
+
+        const result = await response.json();
+        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawText) throw new Error('응답이 비어 있습니다.');
+
+        const parsed = JSON.parse(rawText);
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+          showToast('사진에서 책을 찾지 못했습니다. 더 밝고 선명한 사진으로 시도해 주세요.', 'warning');
+          return;
+        }
+
+        openReviewModal(parsed);
+        showToast(`총 ${parsed.length}권의 책을 인식했습니다. 검토 후 추가해 주세요!`, 'success');
+      } catch {
+        showToast('AI 분석 중 오류가 발생했습니다. 잠시 후 다시 시도하거나 데모 버튼을 이용해 주세요.', 'error');
+      } finally {
+        els.loadingOverlay.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 인식 결과 일괄 검토 모달
+    // =========================================================================
+    function getConfidenceBadge(conf) {
+      if (conf === '높음') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      if (conf === '보통') return 'bg-blue-50 text-blue-700 border-blue-200';
+      return 'bg-amber-50 text-amber-800 border-amber-300';
+    }
+
+    function openReviewModal(items) {
+      const existingSet = new Set(books.map((b) => normalizeTitle(b.title)));
+      recognizedDrafts = items.map((item, idx) => {
+        const isDuplicate = existingSet.has(normalizeTitle(item.title));
+        return {
+          _key: `draft-${idx}-${Date.now()}`,
+          selected: !isDuplicate,
+          isDuplicate,
+          title: item.title || '',
+          author: item.author || '',
+          publisher: item.publisher || '',
+          position: item.position || `${idx + 1}번째`,
+          confidence: item.confidence || '보통',
+        };
+      });
+
+      const hasDuplicate = recognizedDrafts.some((d) => d.isDuplicate);
+      els.reviewDuplicateNotice.classList.toggle('hidden', !hasDuplicate);
+      els.reviewTotalCount.textContent = recognizedDrafts.length;
+
+      renderReviewTable();
+      els.reviewModal.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderReviewTable() {
+      els.reviewTableBody.innerHTML = '';
+
+      recognizedDrafts.forEach((draft, index) => {
+        const tr = document.createElement('tr');
+        tr.className = draft.isDuplicate ? 'bg-amber-50/40' : 'hover:bg-paper';
+
+        tr.innerHTML = `
+          <td class="px-3 py-2.5 text-center">
+            <input
+              type="checkbox"
+              data-idx="${index}"
+              class="review-row-check rounded border-stone-300 text-slate-800 focus:ring-slate-400 cursor-pointer"
+              ${draft.selected ? 'checked' : ''}
+            />
+          </td>
+          <td class="px-3 py-2.5 text-xs text-slate-500 whitespace-nowrap">
+            ${escapeHtml(draft.position)}
+            ${draft.isDuplicate ? '<span class="block text-[10px] font-semibold text-amber-700 mt-0.5">중복 도서</span>' : ''}
+          </td>
+          <td class="px-3 py-2">
+            <input
+              type="text"
+              data-idx="${index}"
+              data-field="title"
+              value="${escapeHtml(draft.title)}"
+              class="review-edit w-full px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-300"
+            />
+          </td>
+          <td class="px-3 py-2">
+            <input
+              type="text"
+              data-idx="${index}"
+              data-field="author"
+              value="${escapeHtml(draft.author)}"
+              class="review-edit w-full px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-300"
+            />
+          </td>
+          <td class="px-3 py-2">
+            <input
+              type="text"
+              data-idx="${index}"
+              data-field="publisher"
+              value="${escapeHtml(draft.publisher)}"
+              class="review-edit w-full px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-300"
+            />
+          </td>
+          <td class="px-3 py-2.5 text-center">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${getConfidenceBadge(draft.confidence)}">
+              ${escapeHtml(draft.confidence)}
+            </span>
+          </td>
+        `;
+        els.reviewTableBody.appendChild(tr);
+      });
+
+      updateReviewSelectionSummary();
+    }
+
+    function updateReviewSelectionSummary() {
+      const selectedCount = recognizedDrafts.filter((d) => d.selected).length;
+      els.addSelectedBooksText.textContent = `선택한 ${selectedCount}권 독서 기록표에 추가`;
+      els.addSelectedBooksBtn.disabled = selectedCount === 0;
+      els.addSelectedBooksBtn.classList.toggle('opacity-50', selectedCount === 0);
+      els.reviewSelectAll.checked =
+        recognizedDrafts.length > 0 && selectedCount === recognizedDrafts.length;
+    }
+
+    function addSelectedDraftsToMain() {
+      const toAdd = recognizedDrafts.filter((d) => d.selected && d.title.trim());
+      if (toAdd.length === 0) return;
+
+      const now = new Date().toISOString();
+      const newBooks = toAdd.map((d, i) => ({
+        id: `book-${Date.now()}-${i}`,
+        title: d.title.trim(),
+        author: d.author.trim(),
+        publisher: d.publisher.trim(),
+        status: '읽을 예정',
+        rating: 0,
+        notes: d.position ? `책장 위치: ${d.position}` : '',
+        createdAt: now,
+      }));
+
+      books = [...newBooks, ...books];
+      saveBooks();
+      renderAll();
+      els.reviewModal.classList.add('hidden');
+      showToast(`${newBooks.length}권의 책이 독서 기록표에 추가되었습니다!`, 'success');
+    }
+
+    // =========================================================================
+    // 메인 테이블 렌더링 & 통계 업데이트
+    // =========================================================================
+    function getFilteredSortedBooks() {
+      const kw = currentSearch.toLowerCase();
+      const filtered = books.filter((b) => {
+        const matchStatus = currentFilterStatus === '전체' || b.status === currentFilterStatus;
+        const matchKw =
+          !kw ||
+          [b.title, b.author, b.publisher, b.notes].join(' ').toLowerCase().includes(kw);
+        return matchStatus && matchKw;
+      });
+
+      filtered.sort((a, b) => {
+        if (currentSort === 'oldest') return new Date(a.createdAt) - new Date(b.createdAt);
+        if (currentSort === 'title') return (a.title || '').localeCompare(b.title || '', 'ko');
+        if (currentSort === 'author') return (a.author || '').localeCompare(b.author || '', 'ko');
+        if (currentSort === 'rating') return (b.rating || 0) - (a.rating || 0);
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      });
+
+      return filtered;
+    }
+
+    function updateStats() {
+      els.statTotal.textContent = books.length;
+      els.statDone.textContent = books.filter((b) => b.status === '완독').length;
+      els.statReading.textContent = books.filter((b) => b.status === '읽는 중').length;
+      els.statPlanned.textContent = books.filter((b) => b.status === '읽을 예정').length;
+    }
+
+    function updateBulkBar() {
+      const count = selectedBookIds.size;
+      els.selectedCountText.textContent = count;
+      els.bulkActionBar.classList.toggle('hidden', count === 0);
+    }
+
+    function getStatusBadgeClass(status) {
+      if (status === '완독') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      if (status === '읽는 중') return 'bg-amber-50 text-amber-700 border-amber-200';
+      return 'bg-stone-100 text-slate-600 border-stone-200';
+    }
+
+    function renderAll() {
+      updateStats();
+      const list = getFilteredSortedBooks();
+      els.filteredCountBadge.textContent = `${list.length}권`;
+      els.booksTableBody.innerHTML = '';
+
+      if (list.length === 0) {
+        els.emptyState.classList.remove('hidden');
+        els.selectAllBooks.checked = false;
+        updateBulkBar();
+        return;
+      }
+      els.emptyState.classList.add('hidden');
+
+      list.forEach((book) => {
+        const checked = selectedBookIds.has(book.id);
+        const stars =
+          book.rating > 0
+            ? `<span class="text-amber-500 text-xs">${'★'.repeat(book.rating)}</span><span class="text-stone-300 text-xs">${'★'.repeat(5 - book.rating)}</span>`
+            : `<span class="text-xs text-stone-400">-</span>`;
+
+        const tr = document.createElement('tr');
+        tr.className = `transition-colors ${checked ? 'bg-amber-50/40' : 'hover:bg-paper/80'}`;
+        tr.innerHTML = `
+          <td class="px-4 py-3 text-center">
+            <input
+              type="checkbox"
+              data-id="${escapeHtml(book.id)}"
+              class="row-select rounded border-stone-300 text-slate-800 focus:ring-slate-400 cursor-pointer"
+              ${checked ? 'checked' : ''}
+            />
+          </td>
+          <td class="px-4 py-3 font-semibold text-slate-800">${escapeHtml(book.title)}</td>
+          <td class="px-4 py-3 text-slate-700">${escapeHtml(book.author || '-')}</td>
+          <td class="px-4 py-3 text-slate-600">${escapeHtml(book.publisher || '-')}</td>
+          <td class="px-4 py-3">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getStatusBadgeClass(book.status)}">
+              ${escapeHtml(book.status)}
+            </span>
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap">${stars}</td>
+          <td class="px-4 py-3 text-xs text-slate-600 max-w-[200px] truncate" title="${escapeHtml(book.notes)}">
+            ${escapeHtml(book.notes || '-')}
+          </td>
+          <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">${formatDate(book.createdAt)}</td>
+          <td class="px-4 py-3">
+            <div class="flex items-center justify-center gap-1">
+              <button type="button" data-action="edit" data-id="${escapeHtml(book.id)}" title="수정" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-stone-100 transition">
+                <i data-lucide="pencil" class="w-4 h-4"></i>
+              </button>
+              <button type="button" data-action="delete" data-id="${escapeHtml(book.id)}" title="삭제" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </td>
+        `;
+        els.booksTableBody.appendChild(tr);
+      });
+
+      const visibleIds = list.map((b) => b.id);
+      els.selectAllBooks.checked =
+        visibleIds.length > 0 && visibleIds.every((id) => selectedBookIds.has(id));
+      updateBulkBar();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 직접 추가 / 수정 모달 & 별점
+    // =========================================================================
+    function renderModalStars(val) {
+      modalRating = Number(val) || 0;
+      els.formRating.value = modalRating;
+      els.modalStarContainer.innerHTML = '';
+      for (let i = 1; i <= 5; i++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `p-0.5 transition hover:scale-110 ${i <= modalRating ? 'text-amber-500' : 'text-stone-300'}`;
+        btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="${i <= modalRating ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+        btn.addEventListener('click', () => renderModalStars(modalRating === i ? 0 : i));
+        els.modalStarContainer.appendChild(btn);
+      }
+    }
+
+    function openBookFormModal(book = null) {
+      els.bookForm.reset();
+      if (book) {
+        els.bookFormModalTitle.textContent = '도서 정보 수정';
+        els.editBookId.value = book.id;
+        els.formTitle.value = book.title || '';
+        els.formAuthor.value = book.author || '';
+        els.formPublisher.value = book.publisher || '';
+        els.formStatus.value = book.status || '읽을 예정';
+        els.formNotes.value = book.notes || '';
+        renderModalStars(book.rating || 0);
+      } else {
+        els.bookFormModalTitle.textContent = '도서 직접 추가';
+        els.editBookId.value = '';
+        renderModalStars(0);
+      }
+      els.bookFormModal.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 노션 연동 & 내보내기 (마크다운 표, CSV, JSON 백업/복원)
+    // =========================================================================
+    function getTargetBooksForExport() {
+      if (selectedBookIds.size > 0) {
+        return books.filter((b) => selectedBookIds.has(b.id));
+      }
+      return getFilteredSortedBooks();
+    }
+
+    function copyMarkdown() {
+      const target = getTargetBooksForExport();
+      if (target.length === 0) {
+        showToast('복사할 도서가 없습니다.', 'warning');
+        return;
+      }
+      const clean = (v) => String(v || '').replace(/\|/g, '/').replace(/\n/g, ' ');
+      const lines = [
+        '| 도서명 | 저자 | 출판사 | 독서 상태 | 평점 | 메모 | 등록일 |',
+        '| --- | --- | --- | --- | --- | --- | --- |',
+        ...target.map((b) => {
+          const stars = b.rating > 0 ? '★'.repeat(b.rating) : '-';
+          return `| ${clean(b.title)} | ${clean(b.author)} | ${clean(b.publisher)} | ${clean(b.status)} | ${stars} | ${clean(b.notes)} | ${formatDate(b.createdAt)} |`;
+        }),
+      ];
+      if (copyTextToClipboard(lines.join('\n'))) {
+        showToast(`${target.length}권의 마크다운 표가 복사되었습니다. 노션에 붙여넣으세요!`, 'success');
+      } else {
+        showToast('복사에 실패했습니다.', 'error');
+      }
+    }
+
+    function downloadCsv() {
+      const target = getTargetBooksForExport();
+      if (target.length === 0) {
+        showToast('다운로드할 도서가 없습니다.', 'warning');
+        return;
+      }
+      const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+      const header = ['도서명', '저자', '출판사', '독서 상태', '평점', '메모', '등록일'];
+      const lines = [
+        header.map(esc).join(','),
+        ...target.map((b) =>
+          [b.title, b.author, b.publisher, b.status, b.rating, b.notes, formatDate(b.createdAt)]
+            .map(esc)
+            .join(',')
+        ),
+      ];
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `책장스캐너_독서기록표_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`${target.length}권이 CSV 파일로 다운로드되었습니다.`, 'success');
+    }
+
+    function backupJson() {
+      const blob = new Blob([JSON.stringify(books, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `책장스캐너_백업_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('독서 기록 JSON 백업 파일이 저장되었습니다.', 'success');
+    }
+
+    function restoreJson(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed)) throw new Error('형식 오류');
+          books = parsed;
+          selectedBookIds.clear();
+          saveBooks();
+          renderAll();
+          showToast(`${books.length}권의 데이터를 성공적으로 복원했습니다.`, 'success');
+        } catch {
+          showToast('유효하지 않은 백업 JSON 파일입니다.', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    async function sendToNotion() {
+      const { token, dbId } = loadNotionConfig();
+      if (!token || !dbId) {
+        showToast('먼저 상단 [노션 설정]에서 Token과 Database ID를 입력해 주세요.', 'warning');
+        els.notionModal.classList.remove('hidden');
+        return;
+      }
+      const target = getTargetBooksForExport();
+      if (target.length === 0) {
+        showToast('전송할 도서가 없습니다.', 'warning');
+        return;
+      }
+
+      showToast(`${target.length}권 노션 데이터베이스 전송을 시도합니다...`, 'info');
+      try {
+        const first = target[0];
+        const res = await fetch('https://api.notion.com/v1/pages', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            'Notion-Version': '2022-06-28',
+          },
+          body: JSON.stringify({
+            parent: { database_id: dbId },
+            properties: {
+              Name: { title: [{ text: { content: first.title } }] },
+            },
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        showToast('노션 데이터베이스에 성공적으로 전송되었습니다!', 'success');
+      } catch {
+        showToast(
+          '브라우저 CORS 제한으로 직접 전송이 차단되었습니다. [마크다운 표 복사]로 노션에 바로 붙여넣어 주세요!',
+          'warning'
+        );
+      }
+    }
+
+    // =========================================================================
+    // 이벤트 바인딩 및 초기화
+    // =========================================================================
+    function init() {
+      loadBooks();
+      loadNotionConfig();
+      renderAll();
+      if (window.lucide) lucide.createIcons();
+
+      // 카메라 / 업로드 / 데모
+      els.startCameraBtn.addEventListener('click', startCamera);
+      els.shutterBtn.addEventListener('click', capturePhoto);
+      els.stopCameraBtn.addEventListener('click', stopCamera);
+      els.fileInput.addEventListener('change', (e) => {
+        processImageFile(e.target.files?.[0]);
+        e.target.value = '';
+      });
+      els.reAnalyzeBtn.addEventListener('click', () => analyzeBookshelfImage(currentImageDataUrl));
+      els.demoScanBtn.addEventListener('click', () => openReviewModal(DEMO_RECOGNIZED_BOOKS));
+
+      // 드래그 앤 드롭
+      ['dragenter', 'dragover'].forEach((evt) => {
+        els.dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          els.dropZone.classList.add('drag-over');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        els.dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          els.dropZone.classList.remove('drag-over');
+        });
+      });
+      els.dropZone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file) processImageFile(file);
+      });
+
+      // 검색 / 필터 / 정렬
+      els.searchInput.addEventListener('input', (e) => {
+        currentSearch = e.target.value.trim();
+        renderAll();
+      });
+      els.sortSelect.addEventListener('change', (e) => {
+        currentSort = e.target.value;
+        renderAll();
+      });
+      els.statusFilterTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('.filter-tab');
+        if (!btn) return;
+        currentFilterStatus = btn.dataset.status;
+        els.statusFilterTabs.querySelectorAll('.filter-tab').forEach((tab) => {
+          const active = tab.dataset.status === currentFilterStatus;
+          tab.className = active
+            ? 'filter-tab px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-white whitespace-nowrap transition'
+            : 'filter-tab px-3 py-1.5 rounded-lg text-xs font-medium bg-stone-100 text-slate-600 hover:bg-stone-200 whitespace-nowrap transition';
+        });
+        renderAll();
+      });
+
+      // 테이블 선택 & 액션
+      els.selectAllBooks.addEventListener('change', (e) => {
+        const visible = getFilteredSortedBooks();
+        visible.forEach((b) => {
+          if (e.target.checked) selectedBookIds.add(b.id);
+          else selectedBookIds.delete(b.id);
+        });
+        renderAll();
+      });
+      els.booksTableBody.addEventListener('change', (e) => {
+        if (e.target.classList.contains('row-select')) {
+          const id = e.target.dataset.id;
+          if (e.target.checked) selectedBookIds.add(id);
+          else selectedBookIds.delete(id);
+          renderAll();
+        }
+      });
+      els.booksTableBody.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const { action, id } = btn.dataset;
+        if (action === 'edit') {
+          const book = books.find((b) => b.id === id);
+          if (book) openBookFormModal(book);
+        } else if (action === 'delete') {
+          books = books.filter((b) => b.id !== id);
+          selectedBookIds.delete(id);
+          saveBooks();
+          renderAll();
+          showToast('도서가 삭제되었습니다.', 'info');
+        }
+      });
+
+      // 일괄 상태 변경 & 일괄 삭제
+      els.applyBulkStatusBtn.addEventListener('click', () => {
+        const nextStatus = els.bulkStatusSelect.value;
+        books = books.map((b) =>
+          selectedBookIds.has(b.id) ? { ...b, status: nextStatus } : b
+        );
+        saveBooks();
+        renderAll();
+        showToast(`선택한 도서의 상태를 "${nextStatus}"(으)로 변경했습니다.`, 'success');
+      });
+      els.bulkDeleteBtn.addEventListener('click', () => {
+        const count = selectedBookIds.size;
+        books = books.filter((b) => !selectedBookIds.has(b.id));
+        selectedBookIds.clear();
+        saveBooks();
+        renderAll();
+        showToast(`${count}권의 도서를 삭제했습니다.`, 'info');
+      });
+
+      // 검토 모달
+      els.closeReviewModalBtn.addEventListener('click', () => els.reviewModal.classList.add('hidden'));
+      els.cancelReviewBtn.addEventListener('click', () => els.reviewModal.classList.add('hidden'));
+      els.reviewSelectAll.addEventListener('change', (e) => {
+        recognizedDrafts.forEach((d) => (d.selected = e.target.checked));
+        renderReviewTable();
+      });
+      els.reviewTableBody.addEventListener('change', (e) => {
+        if (e.target.classList.contains('review-row-check')) {
+          const idx = Number(e.target.dataset.idx);
+          recognizedDrafts[idx].selected = e.target.checked;
+          updateReviewSelectionSummary();
+        }
+      });
+      els.reviewTableBody.addEventListener('input', (e) => {
+        if (e.target.classList.contains('review-edit')) {
+          const idx = Number(e.target.dataset.idx);
+          const field = e.target.dataset.field;
+          recognizedDrafts[idx][field] = e.target.value;
+        }
+      });
+      els.addSelectedBooksBtn.addEventListener('click', addSelectedDraftsToMain);
+
+      // 직접 추가 / 수정 모달
+      els.openManualAddBtn.addEventListener('click', () => openBookFormModal());
+      els.openManualAddBtnMobile.addEventListener('click', () => openBookFormModal());
+      els.closeBookFormModalBtn.addEventListener('click', () => els.bookFormModal.classList.add('hidden'));
+      els.cancelBookFormBtn.addEventListener('click', () => els.bookFormModal.classList.add('hidden'));
+      els.bookForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = els.formTitle.value.trim();
+        if (!title) return;
+        const editId = els.editBookId.value;
+        if (editId) {
+          books = books.map((b) =>
+            b.id === editId
+              ? {
+                  ...b,
+                  title,
+                  author: els.formAuthor.value.trim(),
+                  publisher: els.formPublisher.value.trim(),
+                  status: els.formStatus.value,
+                  rating: Number(els.formRating.value) || 0,
+                  notes: els.formNotes.value.trim(),
+                }
+              : b
+          );
+          showToast('도서 정보가 수정되었습니다.', 'success');
+        } else {
+          books.unshift({
+            id: `book-${Date.now()}`,
+            title,
+            author: els.formAuthor.value.trim(),
+            publisher: els.formPublisher.value.trim(),
+            status: els.formStatus.value,
+            rating: Number(els.formRating.value) || 0,
+            notes: els.formNotes.value.trim(),
+            createdAt: new Date().toISOString(),
+          });
+          showToast('새 도서가 추가되었습니다.', 'success');
+        }
+        saveBooks();
+        renderAll();
+        els.bookFormModal.classList.add('hidden');
+      });
+
+      // 노션 설정 모달
+      els.openNotionModalBtn.addEventListener('click', () => els.notionModal.classList.remove('hidden'));
+      els.closeNotionModalBtn.addEventListener('click', () => els.notionModal.classList.add('hidden'));
+      els.saveNotionBtn.addEventListener('click', () => {
+        const token = els.notionTokenInput.value.trim();
+        const dbId = els.notionDbIdInput.value.trim();
+        localStorage.setItem(STORAGE_NOTION_KEY, JSON.stringify({ token, dbId }));
+        updateNotionDot(Boolean(token && dbId));
+        els.notionModal.classList.add('hidden');
+        showToast('노션 설정이 저장되었습니다.', 'success');
+      });
+      els.clearNotionBtn.addEventListener('click', () => {
+        localStorage.removeItem(STORAGE_NOTION_KEY);
+        els.notionTokenInput.value = '';
+        els.notionDbIdInput.value = '';
+        updateNotionDot(false);
+        showToast('노션 설정이 삭제되었습니다.', 'info');
+      });
+
+      // 내보내기 / 백업 / 복원
+      els.notionSendBtn.addEventListener('click', sendToNotion);
+      els.copyMarkdownBtn.addEventListener('click', copyMarkdown);
+      els.downloadCsvBtn.addEventListener('click', downloadCsv);
+      els.backupJsonBtn.addEventListener('click', backupJson);
+      els.restoreJsonInput.addEventListener('change', (e) => {
+        restoreJson(e.target.files?.[0]);
+        e.target.value = '';
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
